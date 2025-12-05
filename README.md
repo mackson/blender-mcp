@@ -46,7 +46,7 @@ A production-ready MCP (Model Context Protocol) server that enables **Google Gem
 
 - **Blender** 4.0+ (tested on 4.2+)
 - **Node.js** 18+ 
-- **Antigravity IDE** with **Gemini 2.5 Pro (High)** model
+- **Antigravity IDE** with **Gemini 3 Pro (High)** model
 - **Windows** 10/11 (macOS/Linux should work but not tested)
 
 > ⚠️ **Important:** This MCP is optimized for **Gemini 3 Pro (High)** model only. Other models may not work properly due to the complexity of 3D generation tasks and tool calling requirements.
