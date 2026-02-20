@@ -14,7 +14,8 @@ A production-ready MCP (Model Context Protocol) server that enables **Google Gem
 - 🎨 **AI Texturing** - Generate and apply textures via AI
 - 👁️ **Vision Feedback** - AI can "see" renders and revise models
 - ⚡ **Token Optimized** - Compact responses for efficient LLM usage
-- 🖥️ **Windows Native** - Works perfectly on Windows 10/11
+- ⚡ **Token Optimized** - Compact responses for efficient LLM usage
+- 🖥️ **Windows & WSL Ready** - Works natively on Windows or via WSL (Ubuntu) connecting to Windows Blender
 
 ---
 
@@ -45,9 +46,11 @@ A production-ready MCP (Model Context Protocol) server that enables **Google Gem
 ## 📋 Requirements
 
 - **Blender** 4.0+ (tested on 4.2+)
+- **Blender** 4.0+ (tested on 4.2+)
 - **Node.js** 18+ 
-- **Antigravity IDE** with **Gemini 3 Pro (High)** model
-- **Windows** 10/11 (macOS/Linux should work but not tested)
+- **Antigravity IDE** (or any MCP Client)
+- **Windows** 10/11 (Host)
+- **WSL 2** (Optional, supported)
 
 > ⚠️ **Important:** This MCP is optimized for **Gemini 3 Pro (High)** model only. Other models may not work properly due to the complexity of 3D generation tasks and tool calling requirements.
 
@@ -85,7 +88,8 @@ npm run build
 1. In Blender, press `N` to open sidebar
 2. Find the **MCP** tab
 3. Click **Start Server**
-4. ✅ Status should show: `Running on ws://127.0.0.1:9876`
+4. ✅ Status should show: `Running on ws://0.0.0.0:9876` (All Interfaces)
+5. **Windows Firewall:** If asked, allow Python/Blender to only communicate on **Private** networks (or Public if using WSL).
 
 ### Step 5: Configure Antigravity IDE
 
@@ -114,7 +118,11 @@ Add the following configuration:
 
 ### Step 6: Restart Antigravity IDE
 
+### Step 6: Restart Antigravity IDE
+
 Restart the IDE to load the new MCP server.
+
+> **WSL Users:** The server will automatically detect your Windows Host IP (`172.x.x.x`). You do NOT need to hardcode `BLENDER_HOST` in the config unless auto-detection fails.
 
 ### Step 7: Verify Connection
 
@@ -253,6 +261,16 @@ node dist/index.js
 1. Make sure you installed `mcp_connector_v2.py` (not the folder)
 2. Check Blender version is 4.0+
 3. Look in **Edit → Preferences → Add-ons** and search "MCP"
+
+### "Connection Refused" (WSL Users)
+
+1. Ensure Windows Firewall allows `blender.exe` or `python.exe` to receive connections.
+2. The addon must say `ws://0.0.0.0:9876`. If it says `127.0.0.1`, reinstall the latest addon.
+3. You can verify connectivity using the provided script:
+   ```bash
+   cd src/mcp-server
+   node verify_connection.js
+   ```
 
 ---
 

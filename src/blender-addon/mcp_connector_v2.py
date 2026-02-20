@@ -20,7 +20,7 @@ import math
 import random
 
 # Configuration
-HOST = '127.0.0.1'
+HOST = '0.0.0.0'
 PORT = 9876
 
 # Queue for thread-safe execution
@@ -1423,7 +1423,7 @@ class MCP_PT_Panel(bpy.types.Panel):
         box = layout.box()
         if is_server_running:
             box.label(text="Status: Running", icon='CHECKBOX_HLT')
-            box.label(text=f"ws://{HOST}:{PORT}")
+            box.label(text=f"ws://{HOST}:{PORT} (All Interfaces)")
             box.operator("mcp.stop_server", icon='CANCEL')
         else:
             box.label(text="Status: Stopped", icon='CHECKBOX_DEHLT')
