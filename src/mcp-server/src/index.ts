@@ -35,6 +35,8 @@ async function main(): Promise<void> {
     log.info('Connecting to stdio transport...');
     await server.connect(transport);
 
+    setInterval(() => undefined, 60_000);
+
     log.info('MCP server is running and ready for requests');
 }
 

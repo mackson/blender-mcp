@@ -1,25 +1,27 @@
-# 🎨 Blender MCP Server v2
+# Blender MCP Server v2
 
-> **AI-Powered 3D Creation for Antigravity IDE**
+> AI-powered 3D creation for Antigravity, VSCode/Codex, and other MCP clients.
 
-A production-ready MCP (Model Context Protocol) server that enables **Google Gemini 3 Pro** to control Blender directly through natural language. Create 3D models, apply materials, sculpt meshes, and more - all from text prompts.
+A production-ready MCP (Model Context Protocol) server that lets an AI client control Blender directly through natural language. Create 3D models, apply materials, sculpt meshes, render previews, export assets, and run custom `bpy` code from text prompts.
 
----
-
-## ✨ Features
-
-- 🤖 **AI-First Design** - Optimized for Antigravity IDE + Gemini 3 Pro
-- 🔧 **17 Powerful Tools** - From primitives to AI-assisted sculpting
-- 📐 **Blueprint System** - Structural model generation (buildings, weapons, vehicles, characters)
-- 🎨 **AI Texturing** - Generate and apply textures via AI
-- 👁️ **Vision Feedback** - AI can "see" renders and revise models
-- ⚡ **Token Optimized** - Compact responses for efficient LLM usage
-- ⚡ **Token Optimized** - Compact responses for efficient LLM usage
-- 🖥️ **Windows & WSL Ready** - Works natively on Windows or via WSL (Ubuntu) connecting to Windows Blender
+This project was originally written for Antigravity IDE, but the server uses standard MCP over stdio. It can also be used from VSCode MCP integrations, including the ChatGPT/Codex extension, as long as the client supports stdio MCP servers.
 
 ---
 
-## 🛠️ Available Tools (17 Total)
+## Features
+
+- **Standard MCP server** - Runs over stdio and can be launched by Antigravity, VSCode/Codex, or any compatible MCP client.
+- **17 Blender tools** - From primitive creation to AI-assisted sculpting.
+- **Blueprint system** - Structural model generation for buildings, weapons, vehicles, and robots.
+- **Material and texture tools** - Apply material presets, image textures, and generated textures.
+- **Vision feedback** - Render or preview a scene so the AI can inspect results and revise.
+- **Token-optimized responses** - Compact JSON responses for efficient tool calls.
+- **Cross-platform bridge** - TypeScript MCP server talks to the Blender Python addon through WebSocket.
+- **Stdio stability fix** - The server entrypoint keeps the MCP process alive for stdio clients such as VSCode/Codex.
+
+---
+
+## Available Tools
 
 | # | Tool | Description |
 |---|------|-------------|
@@ -43,57 +45,144 @@ A production-ready MCP (Model Context Protocol) server that enables **Google Gem
 
 ---
 
-## 📋 Requirements
+## Requirements
 
-- **Blender** 4.0+ (tested on 4.2+)
-- **Blender** 4.0+ (tested on 4.2+)
-- **Node.js** 18+ 
-- **Antigravity IDE** (or any MCP Client)
-- **Windows** 10/11 (Host)
-- **WSL 2** (Optional, supported)
+- **Blender** 4.0+; validated locally with Blender 5.1.1.
+- **Node.js** 20+; the package declares `>=20.0.0`.
+- **npm** for dependency installation.
+- **An MCP client**, such as Antigravity IDE, VSCode with MCP support, or VSCode ChatGPT/Codex.
+- Optional: **WSL 2** when the MCP server runs in Linux and Blender runs on Windows.
 
-> ⚠️ **Important:** This MCP is optimized for **Gemini 3 Pro (High)** model only. Other models may not work properly due to the complexity of 3D generation tasks and tool calling requirements.
+> Note: The original project was optimized for Gemini 3 Pro in Antigravity. That is a model recommendation for complex 3D reasoning, not a hard protocol requirement. The server itself is standard MCP and has been validated with VSCode/Codex.
 
 ---
 
-## 🚀 Installation
+## Installation
 
-### Step 1: Clone Repository
+### 1. Clone Repository
 
 ```bash
 git clone https://github.com/YOUR_USERNAME/blender-mcp-v2.git
 cd blender-mcp-v2
 ```
 
-### Step 2: Install Node Dependencies
+### 2. Install Node Dependencies
 
 ```bash
 cd src/mcp-server
-npm install
+npm ci
 npm run build
 ```
 
-### Step 3: Install Blender Addon
+Use `npm install` if you are developing and intentionally updating `package-lock.json`.
+
+### 3. Install Blender Addon
 
 1. Open **Blender 4.0+**
 2. Go to **Edit → Preferences → Add-ons**
 3. Click **Install...**
-4. Navigate to `blender-mcp-v2/mcp_connector_v2.py`
+4. Navigate to `blender-mcp-v2/src/blender-addon/mcp_connector_v2.py`
 5. Select the file and click **Install Add-on**
-6. ✅ Enable checkbox for **"Interface: MCP Connector v2"**
+6. Enable checkbox for **"Interface: MCP Connector v2"**
 7. Click **Save Preferences**
 
-### Step 4: Start Blender Server
+### 4. Start Blender Server
 
 1. In Blender, press `N` to open sidebar
 2. Find the **MCP** tab
 3. Click **Start Server**
-4. ✅ Status should show: `Running on ws://0.0.0.0:9876` (All Interfaces)
+4. Status should show: `Running on ws://0.0.0.0:9876` or `Running on ws://127.0.0.1:9876`
 5. **Windows Firewall:** If asked, allow Python/Blender to only communicate on **Private** networks (or Public if using WSL).
 
-### Step 5: Configure Antigravity IDE
+---
 
-Edit your MCP config file:
+## MCP Client Configuration
+
+The TypeScript MCP server starts with:
+
+```bash
+node /FULL/PATH/TO/blender-mcp-v2/src/mcp-server/dist/index.js
+```
+
+The MCP server then connects to the Blender addon at:
+
+```text
+ws://127.0.0.1:9876
+```
+
+Use `BLENDER_HOST` and `BLENDER_PORT` when Blender is not reachable at the default endpoint.
+
+### VSCode / Codex
+
+VSCode MCP configuration uses a `servers` object. On Linux, the user-level config is usually:
+
+```text
+~/.config/Code/User/mcp.json
+```
+
+Example Linux configuration:
+
+```json
+{
+  "inputs": [],
+  "servers": {
+    "blender-mcp": {
+      "type": "stdio",
+      "command": "/FULL/PATH/TO/node",
+      "args": [
+        "/FULL/PATH/TO/blender-mcp-v2/src/mcp-server/dist/index.js"
+      ],
+      "env": {
+        "BLENDER_HOST": "127.0.0.1",
+        "BLENDER_PORT": "9876",
+        "LOG_LEVEL": "warn"
+      }
+    }
+  }
+}
+```
+
+Example from the local validated setup:
+
+```json
+{
+  "inputs": [],
+  "servers": {
+    "blender-mcp": {
+      "type": "stdio",
+      "command": "/home/mackson/.config/nvm/versions/node/v25.9.0/bin/node",
+      "args": [
+        "/home/mackson/Documents/workspace/antigravity-blender-mcp/src/mcp-server/dist/index.js"
+      ],
+      "env": {
+        "BLENDER_HOST": "127.0.0.1",
+        "BLENDER_PORT": "9876",
+        "LOG_LEVEL": "warn"
+      }
+    }
+  }
+}
+```
+
+After editing `mcp.json`, run **Developer: Reload Window** in VSCode or restart VSCode.
+
+Test prompt:
+
+```text
+Check Blender connection status using blender-mcp
+```
+
+Example creation prompt:
+
+```text
+Use blender-mcp to create a red metallic cube named Codex_Test_Cube in Blender.
+```
+
+### Antigravity IDE
+
+Antigravity MCP configuration uses an `mcpServers` object.
+
+Config file:
 - **Windows:** `C:\Users\{username}\.gemini\antigravity\mcp_config.json`
 - **macOS/Linux:** `~/.gemini/antigravity/mcp_config.json`
 
@@ -114,31 +203,54 @@ Add the following configuration:
 }
 ```
 
-⚠️ **Important:** Replace `C:/FULL/PATH/TO/` with your actual path. Use forward slashes `/` even on Windows.
+Replace `C:/FULL/PATH/TO/` with your actual path. Use forward slashes `/` even on Windows.
 
-### Step 6: Restart Antigravity IDE
+Restart Antigravity IDE to load the MCP server.
 
-### Step 6: Restart Antigravity IDE
+> WSL users: The server can auto-detect the Windows host IP (`172.x.x.x`). You only need to hardcode `BLENDER_HOST` if auto-detection fails.
 
-Restart the IDE to load the new MCP server.
+---
 
-> **WSL Users:** The server will automatically detect your Windows Host IP (`172.x.x.x`). You do NOT need to hardcode `BLENDER_HOST` in the config unless auto-detection fails.
+## Verification
 
-### Step 7: Verify Connection
+### Verify the MCP Server Starts
 
-In Antigravity IDE, try this prompt:
+```bash
+cd src/mcp-server
+timeout 3s node dist/index.js
 ```
-Check Blender connection status
+
+You should see the server initialize and register tools. If the command times out, that is normal for a long-running stdio server.
+
+### Verify Blender Connection Through MCP
+
+With Blender open and the MCP addon running:
+
+```bash
+cd src/mcp-server
+printf '%s\n' \
+'{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"DRAFT-2025-v3","capabilities":{},"clientInfo":{"name":"manual-check","version":"1.0.0"}}}' \
+'{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}' \
+'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"status","arguments":{}}}' \
+| LOG_LEVEL=error timeout 8s node dist/index.js
 ```
 
-You should see a response like:
+Expected response content:
+
 ```json
-{"ok":1,"v":"4.2.0","objs":3}
+{
+  "connected": true,
+  "version": {
+    "bl": "5.1.1",
+    "addon": "2.1.0",
+    "sc": "Scene"
+  }
+}
 ```
 
 ---
 
-## 💡 Usage Examples
+## Usage Examples
 
 ### Basic Object Creation
 ```
@@ -167,12 +279,12 @@ Create an AWP sniper rifle, low poly style, optimize for mobile, export as GLB
 
 ---
 
-## 🏗️ Architecture
+## Architecture
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │                                                                  │
-│  Antigravity IDE (Gemini 3 Pro)                                │
+│  Antigravity / VSCode Codex / Any MCP Client                    │
 │         │                                                        │
 │         │ stdio (MCP Protocol)                                  │
 │         ▼                                                        │
@@ -184,18 +296,17 @@ Create an AWP sniper rifle, low poly style, optimize for mobile, export as GLB
 │         │                                                        │
 │         │ bpy (Blender Python API)                              │
 │         ▼                                                        │
-│  Blender 4.x                                                     │
+│  Blender 4.x / 5.x                                               │
 │                                                                  │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 📁 Project Structure
+## Project Structure
 
 ```
 blender-mcp-v2/
-├── mcp_connector_v2.py          # Blender addon (install this)
 ├── src/
 │   ├── mcp-server/              # TypeScript MCP server
 │   │   ├── src/
@@ -206,13 +317,14 @@ blender-mcp-v2/
 │   │   │   └── utils/           # Logger, config
 │   │   ├── dist/                # Compiled JS (after build)
 │   │   └── package.json
-│   └── blender-addon/           # Addon source (reference)
+│   └── blender-addon/
+│       └── mcp_connector_v2.py  # Blender addon (install this)
 └── README.md
 ```
 
 ---
 
-## 🔧 Development
+## Development
 
 ### Build
 
@@ -230,13 +342,15 @@ npm run dev
 ### Test Connection
 
 ```bash
-# In a new terminal
-node dist/index.js
+cd src/mcp-server
+node verify_connection.js
 ```
+
+If you are running inside a restricted sandbox, local network calls may fail with `EPERM`. Test from a normal terminal or from the MCP client process in that case.
 
 ---
 
-## ❓ Troubleshooting
+## Troubleshooting
 
 ### "Connection Failed" Error
 
@@ -249,18 +363,36 @@ node dist/index.js
 
 1. Check Blender system console for errors
 2. Verify WebSocket port is 9876
-3. Try restarting both Blender and Antigravity IDE
+3. Try restarting Blender and your MCP client
 
 ### "Invalid Path" Error
 
-- Use forward slashes `/` in mcp_config.json even on Windows
+- Use forward slashes `/` in MCP config files, even on Windows
 - Use full absolute paths, not relative
+- In VSCode, prefer the full path to `node` when using Node from `nvm`
 
 ### Addon Not Showing in Blender
 
-1. Make sure you installed `mcp_connector_v2.py` (not the folder)
+1. Make sure you installed `src/blender-addon/mcp_connector_v2.py` (not the folder)
 2. Check Blender version is 4.0+
 3. Look in **Edit → Preferences → Add-ons** and search "MCP"
+
+### VSCode Does Not Show the Server
+
+1. Confirm the config file is valid JSON.
+2. Confirm VSCode uses `servers`, not Antigravity's `mcpServers`.
+3. Run **Developer: Reload Window** after editing `mcp.json`.
+4. Check VSCode MCP logs if the server exits immediately.
+
+### Local Connection Fails with `EPERM`
+
+Some sandboxed environments block local network sockets. The MCP server may start and list tools, but calls to Blender can fail with:
+
+```text
+connect EPERM 127.0.0.1:9876
+```
+
+Run the MCP client or verification command outside the sandbox, or grant local network permissions.
 
 ### "Connection Refused" (WSL Users)
 
@@ -274,28 +406,27 @@ node dist/index.js
 
 ---
 
-## 🎯 Designed For
+## Designed For
 
 This project is specifically designed for:
 
-- **Antigravity IDE** - The AI-powered development environment
-- **Google Gemini 3 Pro** - As the LLM brain for understanding 3D concepts
-- **Rapid 3D Prototyping** - Create game assets, architectural concepts, and more
+- **Antigravity IDE** - Original target environment.
+- **VSCode/Codex** - Validated through VSCode MCP configuration and stdio MCP calls.
+- **Any MCP client** - Compatible clients can launch `dist/index.js` over stdio.
+- **Rapid 3D prototyping** - Create game assets, architectural concepts, scene mockups, and exports.
 
 ---
 
-## 📜 License
+## License
 
 MIT License - Feel free to use, modify, and distribute.
 
 ---
 
-## 🙏 Credits
+## Credits
 
-Developed for the Antigravity IDE ecosystem.
+Originally developed for the Antigravity IDE ecosystem, then documented and validated for standard MCP clients including VSCode/Codex.
 
 Special thanks to the Blender and MCP communities.
 
 ---
-
-**Made with ❤️ for AI-powered 3D creation**
