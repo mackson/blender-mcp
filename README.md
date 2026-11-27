@@ -11,7 +11,9 @@ This project was originally written for Antigravity IDE, but the server uses sta
 ## Features
 
 - **Standard MCP server** - Runs over stdio and can be launched by Antigravity, VSCode/Codex, or any compatible MCP client.
-- **17 Blender tools** - From primitive creation to AI-assisted sculpting.
+- **20 Blender tools** - Modeling, materials, sculpting, async renders/bakes, task management, sessions/checkpoints, and hybrid multi-instance routing.
+- **Authenticated Local-First Security** - Binds `127.0.0.1` by default with Bearer token authentication, request validation, permission tiers (`readonly`/`standard`/`full`), and restricted script policy.
+- **Resilient Transport & Async Execution** - Uses `websockets` (with a hardened RFC 6455 fallback), explicit server lifecycle states, auto-reconnection, and event-driven async tasks so long renders/bakes never time out.
 - **Blueprint system** - Structural model generation for buildings, weapons, vehicles, and robots.
 - **Material and texture tools** - Apply material presets, image textures, and generated textures.
 - **Vision feedback** - Render or preview a scene so the AI can inspect results and revise.
@@ -91,8 +93,9 @@ Use `npm install` if you are developing and intentionally updating `package-lock
 1. In Blender, press `N` to open sidebar
 2. Find the **MCP** tab
 3. Click **Start Server**
-4. Status should show: `Running on ws://0.0.0.0:9876` or `Running on ws://127.0.0.1:9876`
-5. **Windows Firewall:** If asked, allow Python/Blender to only communicate on **Private** networks (or Public if using WSL).
+4. Status should show `Status: RUNNING` and `Endpoint: ws://127.0.0.1:9876` (local loopback default).
+5. On local loopback, the addon automatically generates an auth token and saves it to `~/.blender-mcp/token-9876` so the MCP server can authenticate automatically (or set `BLENDER_AUTH_TOKEN` explicitly).
+6. **Optional (recommended):** Install `websockets` in Blender's Python (`pip install -r src/blender-addon/requirements.txt`); otherwise the addon uses its built-in RFC 6455 fallback transport.
 
 ---
 

@@ -1,15 +1,14 @@
 /**
  * Blender MCP Server - Status Tool
- * 
- * Tool to check Blender connection status and version.
+ *
+ * Tool to check Blender connection status, active instance, transport, and version.
  */
 
-import { z } from 'zod';
-import { blenderBridge } from '../bridge/client.js';
+import { sessionManager } from '../sessions/manager.js';
 
 export const statusToolDefinition = {
     name: 'get_blender_status',
-    description: 'Check if Blender is connected and running. Returns version info and connection status. Use this first to verify the connection before other operations.',
+    description: 'Check if Blender is connected and running. Returns version info and connection status.',
     inputSchema: {
         type: 'object' as const,
         properties: {},
@@ -17,26 +16,44 @@ export const statusToolDefinition = {
     },
 };
 
-export async function handleGetBlenderStatus(): Promise<{
+export async function handleGetBlenderStatus(instanceId?: string): Promise<{
     content: Array<{ type: 'text'; text: string }>;
 }> {
     const startTime = Date.now();
+    let bridge;
+    try {
+        bridge = sessionManager.getBridge(instanceId);
+    } catch (error) {
+        return {
+            content: [{
+                type: 'text',
+                text: JSON.stringify({
+                    connected: false,
+                    error: {
+                        code: 'UNKNOWN_INSTANCE',
+                        message: error instanceof Error ? error.message : 'Unknown instance',
+                    },
+                }),
+            }],
+        };
+    }
 
-    // Check if we can connect
-    if (!blenderBridge.isConnected) {
+    if (!bridge.isConnected) {
         try {
-            await blenderBridge.connect();
-        } catch {
-            // Connection failed - return status
+            await bridge.connect();
+        } catch (error) {
             return {
                 content: [{
                     type: 'text',
                     text: JSON.stringify({
                         connected: false,
+                        instance_id: bridge.instanceId,
+                        endpoint: bridge.url,
+                        connection_state: bridge.connectionState,
                         error: {
                             code: 'CONNECTION_FAILED',
-                            message: 'Cannot connect to Blender',
-                            suggestion: 'Start Blender and enable the MCP addon, then click "Start Server"',
+                            message: error instanceof Error ? error.message : 'Cannot connect to Blender',
+                            suggestion: 'Start Blender, enable MCP Connector v2, click Start Server, and ensure auth token matches',
                         },
                     }),
                 }],
@@ -44,8 +61,7 @@ export async function handleGetBlenderStatus(): Promise<{
         }
     }
 
-    // Try to get version
-    const response = await blenderBridge.send('get_version');
+    const response = await bridge.send('get_version');
     const durationMs = Date.now() - startTime;
 
     if (response.success) {
@@ -54,6 +70,9 @@ export async function handleGetBlenderStatus(): Promise<{
                 type: 'text',
                 text: JSON.stringify({
                     connected: true,
+                    instance_id: bridge.instanceId,
+                    endpoint: bridge.url,
+                    connection_state: bridge.connectionState,
                     version: response.data,
                     latency_ms: durationMs,
                 }),
@@ -66,6 +85,9 @@ export async function handleGetBlenderStatus(): Promise<{
             type: 'text',
             text: JSON.stringify({
                 connected: false,
+                instance_id: bridge.instanceId,
+                endpoint: bridge.url,
+                connection_state: bridge.connectionState,
                 error: response.error,
             }),
         }],

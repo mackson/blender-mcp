@@ -1,12 +1,11 @@
 /**
  * Blender MCP Server - Generate Texture Tool
  * AI-powered texture generation + auto-apply
- * Token-optimized
  */
 
 import { z } from 'zod';
 import { log } from '../utils/logger.js';
-import { blenderBridge } from '../bridge/client.js';
+import { sessionManager } from '../sessions/manager.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as https from 'https';
@@ -28,9 +27,6 @@ export type GenTexParams = {
     tile: number[];
 };
 
-/**
- * Download image from URL to local temp file
- */
 async function downloadImage(url: string, destPath: string): Promise<boolean> {
     return new Promise((resolve) => {
         const file = fs.createWriteStream(destPath);
@@ -38,7 +34,6 @@ async function downloadImage(url: string, destPath: string): Promise<boolean> {
 
         protocol.get(url, (response) => {
             if (response.statusCode === 301 || response.statusCode === 302) {
-                // Follow redirect
                 const redirectUrl = response.headers.location;
                 if (redirectUrl) {
                     downloadImage(redirectUrl, destPath).then(resolve);
@@ -59,9 +54,6 @@ async function downloadImage(url: string, destPath: string): Promise<boolean> {
     });
 }
 
-/**
- * Handler for gentex tool
- */
 export async function handleGenTex(params: GenTexParams): Promise<{
     content: Array<{ type: 'text'; text: string }>;
 }> {
@@ -69,7 +61,6 @@ export async function handleGenTex(params: GenTexParams): Promise<{
 
     let texturePath = params.src;
 
-    // If URL, download to temp location
     if (params.src.startsWith('http://') || params.src.startsWith('https://')) {
         const tempDir = process.env.TEMP || '/tmp';
         const fileName = `gentex_${Date.now()}.png`;
@@ -86,7 +77,6 @@ export async function handleGenTex(params: GenTexParams): Promise<{
         }
     }
 
-    // Check if file exists
     if (!fs.existsSync(texturePath)) {
         return {
             content: [{
@@ -96,8 +86,7 @@ export async function handleGenTex(params: GenTexParams): Promise<{
         };
     }
 
-    // Send to Blender to apply texture
-    const response = await blenderBridge.send('apply_texture', {
+    const response = await sessionManager.getBridge().send('apply_texture', {
         object_name: params.n,
         texture_path: texturePath,
         uv_project: params.uv,
@@ -105,12 +94,21 @@ export async function handleGenTex(params: GenTexParams): Promise<{
     });
 
     if (response.success && response.data) {
-        const d = response.data as { n: string; m: string; uv: number };
-        // Compact: {ok:1,n:"Cube",m:"CubeMat",tex:"path"}
+        const d = response.data as {
+            object_name?: string;
+            n?: string;
+            material_name?: string;
+            m?: string;
+        };
         return {
             content: [{
                 type: 'text',
-                text: JSON.stringify({ ok: 1, n: d.n, m: d.m, tex: path.basename(texturePath) }),
+                text: JSON.stringify({
+                    ok: 1,
+                    n: d.object_name ?? d.n ?? params.n,
+                    m: d.material_name ?? d.m,
+                    tex: path.basename(texturePath),
+                }),
             }],
         };
     }

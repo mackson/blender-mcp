@@ -5,7 +5,7 @@
 
 import { z } from 'zod';
 import { log } from '../utils/logger.js';
-import { blenderBridge } from '../bridge/client.js';
+import { sessionManager } from '../sessions/manager.js';
 
 export const applyTextureSchema = {
     object_name: z.string().describe('Object'),
@@ -40,16 +40,22 @@ export type SetMaterialParams = {
 };
 
 interface TextureResponseData {
-    object_name: string;
-    material_name: string;
-    texture_applied: boolean;
+    object_name?: string;
+    n?: string;
+    material_name?: string;
+    m?: string;
+    texture_applied?: boolean;
     uv_generated?: boolean;
+    uv?: number | boolean;
 }
 
 interface MaterialResponseData {
-    object_name: string;
-    material_name: string;
-    preset: string;
+    object_name?: string;
+    n?: string;
+    material_name?: string;
+    m?: string;
+    preset?: string;
+    p?: string;
 }
 
 export async function handleApplyTexture(params: ApplyTextureParams): Promise<{
@@ -57,7 +63,7 @@ export async function handleApplyTexture(params: ApplyTextureParams): Promise<{
 }> {
     log.debug('tex', params);
 
-    const response = await blenderBridge.send('apply_texture', {
+    const response = await sessionManager.getBridge().send('apply_texture', {
         object_name: params.object_name,
         texture_path: params.texture_path,
         material_name: params.material_name,
@@ -67,11 +73,16 @@ export async function handleApplyTexture(params: ApplyTextureParams): Promise<{
 
     if (response.success && response.data) {
         const d = response.data as TextureResponseData;
-        // Compact: {ok:1,n:"Cube",m:"CubeMat",uv:1}
+        const uvGen = d.uv_generated ?? Boolean(d.uv);
         return {
             content: [{
                 type: 'text',
-                text: JSON.stringify({ ok: 1, n: d.object_name, m: d.material_name, uv: d.uv_generated ? 1 : 0 }),
+                text: JSON.stringify({
+                    ok: 1,
+                    n: d.object_name ?? d.n ?? params.object_name,
+                    m: d.material_name ?? d.m,
+                    uv: uvGen ? 1 : 0,
+                }),
             }],
         };
     }
@@ -89,7 +100,7 @@ export async function handleSetMaterial(params: SetMaterialParams): Promise<{
 }> {
     log.debug('mat', params);
 
-    const response = await blenderBridge.send('set_material', {
+    const response = await sessionManager.getBridge().send('set_material', {
         object_name: params.object_name,
         preset: params.preset,
         color: params.color,
@@ -99,11 +110,15 @@ export async function handleSetMaterial(params: SetMaterialParams): Promise<{
 
     if (response.success && response.data) {
         const d = response.data as MaterialResponseData;
-        // Compact: {ok:1,n:"Cube",m:"CubeMat",p:"GLASS"}
         return {
             content: [{
                 type: 'text',
-                text: JSON.stringify({ ok: 1, n: d.object_name, m: d.material_name, p: d.preset }),
+                text: JSON.stringify({
+                    ok: 1,
+                    n: d.object_name ?? d.n ?? params.object_name,
+                    m: d.material_name ?? d.m,
+                    p: d.preset ?? d.p ?? params.preset,
+                }),
             }],
         };
     }

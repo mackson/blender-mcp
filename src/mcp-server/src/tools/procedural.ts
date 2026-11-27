@@ -5,7 +5,7 @@
 
 import { z } from 'zod';
 import { log } from '../utils/logger.js';
-import { blenderBridge } from '../bridge/client.js';
+import { sessionManager } from '../sessions/manager.js';
 
 export const generateProceduralSchema = {
     type: z.enum(['TREE', 'ROCK', 'TERRAIN', 'BUILDING']).describe('Type'),
@@ -26,10 +26,14 @@ export type GenerateProceduralParams = {
 };
 
 interface ProceduralResponseData {
-    object_name: string;
-    type: string;
-    vertices: number;
-    faces: number;
+    object_name?: string;
+    n?: string;
+    type?: string;
+    t?: string;
+    vertices?: number;
+    v?: number;
+    faces?: number;
+    f?: number;
 }
 
 export async function handleGenerateProcedural(params: GenerateProceduralParams): Promise<{
@@ -37,7 +41,7 @@ export async function handleGenerateProcedural(params: GenerateProceduralParams)
 }> {
     log.debug('proc', params);
 
-    const response = await blenderBridge.send('generate_procedural', {
+    const response = await sessionManager.getBridge().send('generate_procedural', {
         proc_type: params.type,
         style: params.style,
         size: params.size,
@@ -48,11 +52,16 @@ export async function handleGenerateProcedural(params: GenerateProceduralParams)
 
     if (response.success && response.data) {
         const d = response.data as ProceduralResponseData;
-        // Compact: {ok:1,n:"Tree_123",t:"TREE",v:256,f:128}
         return {
             content: [{
                 type: 'text',
-                text: JSON.stringify({ ok: 1, n: d.object_name, t: params.type, v: d.vertices, f: d.faces }),
+                text: JSON.stringify({
+                    ok: 1,
+                    n: d.object_name ?? d.n,
+                    t: d.type ?? d.t ?? params.type,
+                    v: d.vertices ?? d.v,
+                    f: d.faces ?? d.f,
+                }),
             }],
         };
     }
