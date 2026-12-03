@@ -366,9 +366,12 @@ export class BlenderBridge {
     }
 
     const timeoutMs = options?.timeoutMs ?? this.defaultTimeoutMs;
+    // Give Blender time to report a queued cancellation or a running task ID
+    // before the gateway's own request timer expires.
+    const blenderTimeoutMs = Math.max(1, timeoutMs - Math.min(2000, timeoutMs / 10));
     const request = createRequest(type, params, {
       async: options?.async,
-      timeoutMs,
+      timeoutMs: blenderTimeoutMs,
     });
 
     return new Promise((resolve, reject) => {

@@ -146,6 +146,12 @@ BLOCKED_SCRIPT_CALLS = {
     "open",
     "breakpoint",
     "input",
+    "getattr",
+    "setattr",
+    "delattr",
+    "globals",
+    "locals",
+    "vars",
 }
 
 BLOCKED_SCRIPT_ATTRS = {
@@ -380,6 +386,8 @@ def validate_script_safety(script: str, restricted: bool = True) -> Tuple[bool, 
         return True, None
 
     for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id.startswith("__"):
+            return False, f"Restricted script policy blocks name '{node.id}'"
         if isinstance(node, ast.Import):
             for alias in node.names:
                 root = alias.name.split(".")[0]
@@ -395,7 +403,7 @@ def validate_script_safety(script: str, restricted: bool = True) -> Tuple[bool, 
             if isinstance(node.func, ast.Attribute) and node.func.attr in BLOCKED_SCRIPT_CALLS:
                 return False, f"Restricted script policy blocks call '.{node.func.attr}()'"
         elif isinstance(node, ast.Attribute):
-            if node.attr in BLOCKED_SCRIPT_ATTRS:
+            if node.attr in BLOCKED_SCRIPT_ATTRS or node.attr.startswith("__"):
                 return False, f"Restricted script policy blocks attribute '{node.attr}'"
 
     return True, None
@@ -1133,7 +1141,7 @@ class TaskManager:
         done = threading.Event()
         holder: Dict[str, Any] = {}
 
-        def job() -> None:
+        def runner_with_signal() -> Dict[str, Any]:
             try:
                 holder["response"] = runner()
             except Exception as exc:
@@ -1143,15 +1151,32 @@ class TaskManager:
                 )
             finally:
                 done.set()
+            return holder["response"]
 
-        self._queue.put(job)
+        record = self.submit("sync_request", {}, request_id, runner_with_signal)
         if not done.wait(timeout=timeout_s):
+            cancelled, _, _ = self.cancel_task(record.task_id)
+            if not cancelled:
+                if done.is_set():
+                    with self._lock:
+                        self._tasks.pop(record.task_id, None)
+                    return holder["response"]
+                return make_error_response(
+                    request_id,
+                    "TASK_STILL_RUNNING",
+                    f"Request is still running as task {record.task_id}",
+                    f"Poll task({{action:'status',task_id:'{record.task_id}'}}) for the result",
+                )
+            with self._lock:
+                self._tasks.pop(record.task_id, None)
             return make_error_response(
                 request_id,
                 "TIMEOUT",
-                f"Execution exceeded {round(timeout_s * 1000)}ms timeout",
-                "Use async=true or submit_task for long-running operations like render or bake",
+                f"Request was cancelled before execution after {round(timeout_s * 1000)}ms",
+                "Use async=true or submit_task for long-running operations",
             )
+        with self._lock:
+            self._tasks.pop(record.task_id, None)
         return holder.get(
             "response",
             make_error_response(request_id, "INTERNAL_ERROR", "Missing response from execution queue"),

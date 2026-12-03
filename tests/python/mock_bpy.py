@@ -37,6 +37,7 @@ class MockInputs(dict):
 class MockNode:
     def __init__(self, node_type, name, socket_names=None):
         self.type = node_type
+        self.bl_idname = "ShaderNodeBsdfPrincipled" if node_type == "BSDF_PRINCIPLED" else node_type
         self.name = name
         self.location = (0, 0)
         self.select = False
@@ -156,6 +157,9 @@ class MockObject:
 
     def visible_get(self):
         return self._visible
+
+    def as_pointer(self):
+        return id(self)
 
 
 class MockObjectWithIterLoc(MockObject):
@@ -301,6 +305,7 @@ def install_mock_bpy(bsdf_variant="4.x"):
         view_layer=view_layer,
         collection=collection,
         active_object=cube,
+        mode="OBJECT",
         preferences=SimpleNamespace(addons={}),
     )
 
@@ -320,6 +325,10 @@ def install_mock_bpy(bsdf_variant="4.x"):
         objects.append(obj)
         set_active(obj)
         return obj
+
+    def add_primitive(name, location=(0, 0, 0), verts=8, faces=6):
+        add_mesh(name, location, verts, faces)
+        return {"FINISHED"}
 
     def select_all(action="DESELECT"):
         for o in objects:
@@ -352,15 +361,15 @@ def install_mock_bpy(bsdf_variant="4.x"):
 
     ops = SimpleNamespace(
         mesh=SimpleNamespace(
-            primitive_cube_add=lambda size=1.0, location=(0, 0, 0): add_mesh("Cube", location),
-            primitive_uv_sphere_add=lambda radius=0.5, segments=16, ring_count=8, location=(0, 0, 0): add_mesh("Sphere", location, 64, 48),
-            primitive_cylinder_add=lambda radius=0.5, depth=1.0, vertices=32, location=(0, 0, 0): add_mesh("Cylinder", location),
-            primitive_cone_add=lambda radius1=0.5, depth=1.0, vertices=32, location=(0, 0, 0): add_mesh("Cone", location),
-            primitive_plane_add=lambda size=1.0, location=(0, 0, 0): add_mesh("Plane", location, 4, 1),
-            primitive_torus_add=lambda major_radius=1.0, minor_radius=0.25, location=(0, 0, 0): add_mesh("Torus", location),
-            primitive_monkey_add=lambda size=1.0, location=(0, 0, 0): add_mesh("Suzanne", location),
-            primitive_circle_add=lambda radius=0.5, vertices=32, location=(0, 0, 0): add_mesh("Circle", location),
-            primitive_grid_add=lambda size=1.0, x_subdivisions=10, y_subdivisions=10, location=(0, 0, 0): add_mesh("Grid", location),
+            primitive_cube_add=lambda size=1.0, location=(0, 0, 0): add_primitive("Cube", location),
+            primitive_uv_sphere_add=lambda radius=0.5, segments=16, ring_count=8, location=(0, 0, 0): add_primitive("Sphere", location, 64, 48),
+            primitive_cylinder_add=lambda radius=0.5, depth=1.0, vertices=32, location=(0, 0, 0): add_primitive("Cylinder", location),
+            primitive_cone_add=lambda radius1=0.5, depth=1.0, vertices=32, location=(0, 0, 0): add_primitive("Cone", location),
+            primitive_plane_add=lambda size=1.0, location=(0, 0, 0): add_primitive("Plane", location, 4, 1),
+            primitive_torus_add=lambda major_radius=1.0, minor_radius=0.25, location=(0, 0, 0): add_primitive("Torus", location),
+            primitive_monkey_add=lambda size=1.0, location=(0, 0, 0): add_primitive("Suzanne", location),
+            primitive_circle_add=lambda radius=0.5, vertices=32, location=(0, 0, 0): add_primitive("Circle", location),
+            primitive_grid_add=lambda size=1.0, x_subdivisions=10, y_subdivisions=10, location=(0, 0, 0): add_primitive("Grid", location),
             select_all=lambda action="SELECT": None,
         ),
         object=SimpleNamespace(
@@ -368,7 +377,7 @@ def install_mock_bpy(bsdf_variant="4.x"):
             delete=obj_delete,
             join=lambda: None,
             transform_apply=lambda scale=True: None,
-            mode_set=lambda mode="OBJECT": None,
+            mode_set=lambda mode="OBJECT": setattr(context, "mode", mode),
             shade_smooth=lambda: None,
             duplicate=lambda: add_mesh(f"{view_layer.objects.active.name}_copy"),
             modifier_apply=modifier_apply,

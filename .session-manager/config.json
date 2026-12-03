@@ -1,8 +1,0 @@
-{
-  "version": "1.0.0",
-  "projectName": "blender-mcp-v2",
-  "archiveDir": ".session-manager/archive",
-  "decisionsDir": ".session-manager/decisions",
-  "notesDir": ".session-manager/notes",
-  "maxSessionLines": 150
-}

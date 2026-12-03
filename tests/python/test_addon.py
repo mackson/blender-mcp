@@ -2,6 +2,7 @@ import base64
 import hashlib
 import json
 import os
+import queue
 import socket
 import struct
 import sys
@@ -118,6 +119,8 @@ class TestSecurityAndPolicy(unittest.TestCase):
         for bad in [
             "import subprocess; subprocess.run(['dir'])",
             "import os; os.system('whoami')",
+            "result = __builtins__['__import__']('os').getcwd()",
+            "result = getattr(__builtins__, '__import__')('os').getcwd()",
             "eval('1+1')",
             "().__class__.__bases__[0].__subclasses__()",
         ]:
@@ -143,6 +146,47 @@ class TestSecurityAndPolicy(unittest.TestCase):
         ok, _, err = addon.validate_request({"id": "1", "type": "unknown_cmd"})
         self.assertFalse(ok)
         self.assertEqual(err["error"]["code"], "UNKNOWN_COMMAND")
+
+    def test_sync_timeout_cancels_queued_work_and_tracks_running_work(self):
+        work_queue = queue.Queue()
+        manager = addon.TaskManager(work_queue)
+        effects = []
+
+        timed_out = manager.run_sync(
+            "queued", lambda: effects.append("queued") or addon.make_success_response("queued", {}), 0.01
+        )
+        self.assertEqual(timed_out["error"]["code"], "TIMEOUT")
+        work_queue.get_nowait()()
+        self.assertEqual(effects, [])
+
+        started = threading.Event()
+        finish = threading.Event()
+        response_holder = {}
+
+        def slow_runner():
+            started.set()
+            finish.wait(2)
+            effects.append("running")
+            return addon.make_success_response("running", {"done": True})
+
+        waiter = threading.Thread(
+            target=lambda: response_holder.update(response=manager.run_sync("running", slow_runner, 0.05))
+        )
+        waiter.start()
+        job = work_queue.get(timeout=1)
+        worker = threading.Thread(target=job)
+        worker.start()
+        self.assertTrue(started.wait(1))
+        waiter.join(1)
+        self.assertFalse(waiter.is_alive())
+        self.assertEqual(response_holder["response"]["error"]["code"], "TASK_STILL_RUNNING")
+        running = manager.list_tasks(status_filter="RUNNING")
+        self.assertEqual(len(running), 1)
+
+        finish.set()
+        worker.join(1)
+        self.assertEqual(manager.get_status(running[0]["task_id"])["status"], "COMPLETED")
+        self.assertEqual(effects, ["running"])
 
 
 class TestTransportLifecycleAndTasks(unittest.TestCase):

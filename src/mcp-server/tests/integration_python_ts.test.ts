@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ChildProcess, spawn } from 'node:child_process';
+import { ChildProcess, spawn, spawnSync } from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,9 +9,10 @@ import { BlenderBridge } from '../src/bridge/client.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const repoRoot = path.resolve(__dirname, '..', '..', '..');
-const blenderPython =
-  process.env.BLENDER_PYTHON_BIN ||
-  'C:\\Program Files\\Blender Foundation\\Blender 5.3\\5.3\\python\\bin\\python.exe';
+const blenderPython = process.env.BLENDER_PYTHON_BIN ||
+  (process.platform === 'win32' ? ['python', 'py'] : ['python3', 'python']).find((candidate) =>
+    spawnSync(candidate, ['-c', 'import sys'], { timeout: 3000, stdio: 'ignore' }).status === 0,
+  );
 
 function getFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -32,7 +33,7 @@ function getFreePort(): Promise<number> {
 
 async function startPythonAddon(port: number, token: string): Promise<ChildProcess> {
   const driver = path.join(repoRoot, 'tests', 'python', 'mock_bpy_driver.py');
-  const proc = spawn(blenderPython, ['-B', driver, '--port', String(port), '--token', token], {
+  const proc = spawn(blenderPython!, ['-B', driver, '--port', String(port), '--token', token], {
     cwd: repoRoot,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -64,7 +65,9 @@ async function startPythonAddon(port: number, token: string): Promise<ChildProce
   return proc;
 }
 
-test('Cross-language integration: TypeScript BlenderBridge <-> Python mcp_connector_v2', async () => {
+test('Cross-language integration: TypeScript BlenderBridge <-> Python mcp_connector_v2', {
+  skip: blenderPython ? false : 'Set BLENDER_PYTHON_BIN to run the Python integration test',
+}, async () => {
   const port = await getFreePort();
   const token = 'cross_lang_secret_token_2026';
   const proc = await startPythonAddon(port, token);
