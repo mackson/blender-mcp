@@ -1,32 +1,92 @@
 /**
  * Blender MCP Server - Main Server Setup
- * 
- * Creates and configures the MCP server with all tools.
+ *
+ * Creates and configures the MCP server with all tools, permission checks,
+ * async task management, and hybrid session/instance routing.
  */
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { log } from './utils/logger.js';
 import { config } from './utils/config.js';
-import { blenderBridge } from './bridge/client.js';
-import { createPrimitiveSchema, handleCreatePrimitive } from './tools/primitives.js';
-import { exportModelSchema, handleExportModel } from './tools/export.js';
-import { applyTextureSchema, handleApplyTexture, setMaterialSchema, handleSetMaterial } from './tools/texture.js';
-import { generateProceduralSchema, handleGenerateProcedural } from './tools/procedural.js';
-import { optimizeMeshSchema, handleOptimizeMesh } from './tools/optimize.js';
-import { renderPreviewSchema, handleRenderPreview } from './tools/render.js';
-import { bakeTexturesSchema, handleBakeTextures } from './tools/bake.js';
-import { genTexSchema, handleGenTex } from './tools/gentex.js';
-import { pipelineSchema, handlePipeline } from './tools/pipeline.js';
-import { parseSchema, handleParse } from './tools/parse.js';
-import { blueprintSchema, handleBlueprint } from './tools/blueprint.js';
-import { sculptSchema, handleSculpt } from './tools/sculpt.js';
-import { previewSchema, handlePreview } from './tools/preview.js';
+import { permissionGuard } from './security/permissions.js';
+import { sessionManager } from './sessions/manager.js';
+import { taskManagerService } from './tasks/manager.js';
+import {
+    handleGetBlenderStatus,
+    createPrimitiveSchema,
+    handleCreatePrimitive,
+    exportModelSchema,
+    handleExportModel,
+    applyTextureSchema,
+    handleApplyTexture,
+    setMaterialSchema,
+    handleSetMaterial,
+    generateProceduralSchema,
+    handleGenerateProcedural,
+    optimizeMeshSchema,
+    handleOptimizeMesh,
+    renderPreviewSchema,
+    handleRenderPreview,
+    bakeTexturesSchema,
+    handleBakeTextures,
+    genTexSchema,
+    handleGenTex,
+    pipelineSchema,
+    handlePipeline,
+    parseSchema,
+    handleParse,
+    blueprintSchema,
+    handleBlueprint,
+    sculptSchema,
+    handleSculpt,
+    previewSchema,
+    handlePreview,
+    taskSchema,
+    handleTask,
+    sessionSchema,
+    handleSession,
+    instanceSchema,
+    handleInstance,
+} from './tools/index.js';
+
+type ToolResult = {
+    content: Array<
+        | { type: 'text'; text: string }
+        | { type: 'image'; data: string; mimeType: string }
+    >;
+};
+
+function withPermission<T extends Record<string, unknown>>(
+    toolName: string,
+    handler: (params: T) => Promise<ToolResult>,
+): (params: T) => Promise<ToolResult> {
+    return async (params: T) => {
+        const perm = permissionGuard.check(toolName, params);
+        if (!perm.allowed) {
+            return {
+                content: [{
+                    type: 'text',
+                    text: JSON.stringify({
+                        ok: 0,
+                        e: {
+                            code: perm.code || 'PERMISSION_DENIED',
+                            message: perm.reason || `Tool '${toolName}' is denied`,
+                            tier: perm.tier,
+                        },
+                    }),
+                }],
+            };
+        }
+        return handler(params);
+    };
+}
 
 export function createServer(): McpServer {
     log.info('Creating MCP server...', {
         name: config.server.name,
-        version: config.server.version
+        version: config.server.version,
+        profile: config.permissions.profile,
     });
 
     const server = new McpServer({
@@ -34,7 +94,6 @@ export function createServer(): McpServer {
         version: config.server.version,
     });
 
-    // Register tools
     registerTools(server);
 
     log.info('MCP server created successfully');
@@ -47,12 +106,12 @@ function registerTools(server: McpServer): void {
     // Tool 1: status - Check Blender connection
     server.tool(
         'status',
-        'Check Blender connection. Returns version and status.',
+        'Check Blender connection. Returns version, transport, server state, and active instance.',
         {},
-        async () => {
+        withPermission('status', async () => {
             log.debug('Executing: status');
             return handleGetBlenderStatus();
-        }
+        }),
     );
 
     // Tool 2: scene - List objects in scene
@@ -65,7 +124,7 @@ function registerTools(server: McpServer): void {
             type: z.enum(['ALL', 'MESH', 'LIGHT', 'CAMERA', 'EMPTY']).default('ALL').describe('Filter type'),
             v: z.enum(['min', 'std', 'full']).default('std').describe('Verbosity'),
         },
-        async (params) => {
+        withPermission('scene', async (params) => {
             log.debug('Executing: scene', params);
             return handleGetSceneInfo({
                 limit: params.limit,
@@ -73,7 +132,7 @@ function registerTools(server: McpServer): void {
                 filter_type: params.type,
                 verbosity: params.v === 'min' ? 'minimal' : params.v === 'full' ? 'detailed' : 'standard',
             });
-        }
+        }),
     );
 
     // Tool 3: prim - Create primitive shapes
@@ -81,9 +140,7 @@ function registerTools(server: McpServer): void {
         'prim',
         'Create 3D primitive (CUBE/SPHERE/CYLINDER/CONE/PLANE/TORUS/MONKEY/CIRCLE/GRID).',
         createPrimitiveSchema,
-        async (params) => {
-            return handleCreatePrimitive(params);
-        }
+        withPermission('prim', async (params) => handleCreatePrimitive(params)),
     );
 
     // Tool 4: export - Export model to file
@@ -91,9 +148,7 @@ function registerTools(server: McpServer): void {
         'export',
         'Export model to FBX/GLB/GLTF/OBJ format.',
         exportModelSchema,
-        async (params) => {
-            return handleExportModel(params);
-        }
+        withPermission('export', async (params) => handleExportModel(params)),
     );
 
     // Tool 5: tex - Apply texture to object
@@ -101,9 +156,7 @@ function registerTools(server: McpServer): void {
         'tex',
         'Apply image texture to object. Auto-generates UVs if needed.',
         applyTextureSchema,
-        async (params) => {
-            return handleApplyTexture(params);
-        }
+        withPermission('tex', async (params) => handleApplyTexture(params)),
     );
 
     // Tool 6: mat - Apply material preset
@@ -111,9 +164,7 @@ function registerTools(server: McpServer): void {
         'mat',
         'Apply material preset (METALLIC/PLASTIC/GLASS/WOOD/STONE/FABRIC/EMISSIVE/MATTE) with color.',
         setMaterialSchema,
-        async (params) => {
-            return handleSetMaterial(params);
-        }
+        withPermission('mat', async (params) => handleSetMaterial(params)),
     );
 
     // Tool 7: proc - Generate procedural objects
@@ -121,9 +172,7 @@ function registerTools(server: McpServer): void {
         'proc',
         'Generate procedural TREE/ROCK/TERRAIN/BUILDING with style (LOW_POLY/REALISTIC/STYLIZED).',
         generateProceduralSchema,
-        async (params) => {
-            return handleGenerateProcedural(params);
-        }
+        withPermission('proc', async (params) => handleGenerateProcedural(params)),
     );
 
     // Tool 8: opt - Optimize mesh (reduce polys)
@@ -131,19 +180,15 @@ function registerTools(server: McpServer): void {
         'opt',
         'Reduce polygon count. Params: object_name, target_ratio (0.1-1.0).',
         optimizeMeshSchema,
-        async (params) => {
-            return handleOptimizeMesh(params);
-        }
+        withPermission('opt', async (params) => handleOptimizeMesh(params)),
     );
 
     // Tool 9: render - Render scene preview
     server.tool(
         'render',
-        'Render scene to image. Angles: FRONT/TOP/SIDE/ISOMETRIC/CURRENT.',
+        'Render scene to image. Angles: FRONT/TOP/SIDE/ISOMETRIC/CURRENT. Supports async=true for task tracking.',
         renderPreviewSchema,
-        async (params) => {
-            return handleRenderPreview(params);
-        }
+        withPermission('render', async (params) => handleRenderPreview(params)),
     );
 
     // Tool 10: bake - Bake textures for game engine
@@ -151,9 +196,7 @@ function registerTools(server: McpServer): void {
         'bake',
         'Bake textures for Unity/Unreal. Types: DIFFUSE/NORMAL/AO/ROUGHNESS/METALLIC/COMBINED/EMIT/SHADOW. Requires UV map.',
         bakeTexturesSchema,
-        async (params) => {
-            return handleBakeTextures(params);
-        }
+        withPermission('bake', async (params) => handleBakeTextures(params)),
     );
 
     // Tool 11: gentex - Generate/Apply texture from AI or URL
@@ -162,112 +205,84 @@ function registerTools(server: McpServer): void {
         `Apply texture from path/URL. WORKFLOW: 1) Use generate_image to create texture 2) Use gentex with artifacts path.
 Params: n=object, src=path/URL, uv=AUTO/BOX/SPHERE/CYLINDER, tile=[x,y]`,
         genTexSchema,
-        async (params) => {
-            return handleGenTex(params);
-        }
+        withPermission('gentex', async (params) => handleGenTex(params)),
     );
 
-    // Tool 12: pipeline - Step-by-step workflow orchestrator
+    // Tool 12: pipe - Step-by-step workflow orchestrator
     server.tool(
         'pipe',
         `IMPORTANT: Use this FIRST for complex tasks! Creates step-by-step workflow.
-Actions: start(task="description"), next(id="pipe_xxx"), back, status, cancel.
-Returns: current step + tool to use + instruction. ALWAYS call next after completing each step.
-Example: pipe({action:"start",task:"rock with texture and bake"}) → tells you step 1, then call next to proceed.`,
+Actions: start(task="description"), next(id="pipe_xxx"), back, status, cancel.`,
         pipelineSchema,
-        async (params) => {
-            return handlePipeline(params);
-        }
+        withPermission('pipe', async (params) => handlePipeline(params)),
     );
 
     // Tool 13: parse - Analyze prompt and return structured breakdown
     server.tool(
         'parse',
-        `Analyze user prompt and extract structured information. Returns:
-- objects: detected objects to create (type, style, size, color)
-- materials: detected material presets (METAL, GLASS, WOOD, etc)
-- textures: detected texture keywords (mossy, rusty, wooden, etc)
-- optimize: whether optimization requested
-- bake: baking settings (types, resolution)
-- export: export settings (format, engine)
-- plan: suggested execution steps
-
-Use this to understand complex prompts before executing.`,
+        'Analyze user prompt and extract structured objects, materials, textures, bake/export settings, and execution plan.',
         parseSchema,
-        async (params) => {
-            return handleParse(params);
-        }
+        withPermission('parse', async (params) => handleParse(params)),
     );
 
     // Tool 14: blueprint - Get structural breakdown for complex models
     server.tool(
         'blueprint',
-        `Get STRUCTURAL BREAKDOWN for complex models. Returns component list with exact mesh types, sizes, positions, and materials.
-Types: BUILDING, WEAPON, VEHICLE, ROBOT
-Styles: CYBERPUNK, MEDIEVAL, SCIFI, MODERN, FANTASY
-Detail: LOW, MEDIUM, HIGH
-Returns: components list + generated Python code to execute via run().
-
-ALWAYS use this for complex models instead of guessing mesh structure!`,
+        'Get structural breakdown for complex models (BUILDING, WEAPON, VEHICLE, ROBOT) + generated Python code.',
         blueprintSchema,
-        async (params) => {
-            return handleBlueprint(params);
-        }
+        withPermission('blueprint', async (params) => handleBlueprint(params)),
     );
 
     // Tool 15: sculpt - AI-assisted mesh modification
     server.tool(
         'sculpt',
-        `Modify mesh geometry with AI-assisted operations.
-Operations: smooth, horn/spike, nose/snout, eye socket, stretch, pinch waist, flatten, bevel, noise
-Intensity: subtle, normal, extreme
-Example: sculpt({object_name:"Sphere", operation:"add horns and make taller", intensity:"normal"})`,
+        'Modify mesh geometry with AI-assisted operations (smooth, horn, nose, eye, stretch, pinch, bevel, noise).',
         sculptSchema,
-        async (params) => {
-            return handleSculpt(params);
-        }
+        withPermission('sculpt', async (params) => handleSculpt(params)),
     );
 
     // Tool 16: preview - Quick viewport capture for AI vision
     server.tool(
         'preview',
-        `Quick viewport render for AI to SEE the scene. Returns image path.
-Angles: FRONT, BACK, LEFT, RIGHT, TOP, PERSPECTIVE
-After calling, use Antigravity's view_file on the returned path to actually see the image.
-Use this to verify models and decide if revisions are needed.`,
+        'Quick viewport render for AI to SEE the scene. Returns image path.',
         previewSchema,
-        async (params) => {
-            return handlePreview(params);
-        }
+        withPermission('preview', async (params) => handlePreview(params)),
     );
 
-    // Tool 16: run - Execute Python script DIRECTLY in Blender (DO NOT create .py files!)
+    // Tool 17: run - Execute Python script DIRECTLY in Blender
     server.tool(
         'run',
-        `IMPORTANT: Execute Python code DIRECTLY in Blender. DO NOT create separate .py files!
-This tool runs the script immediately in Blender's Python environment.
-
-L LIBRARY AVAILABLE (token-efficient helpers):
-Shapes: L.cube(l,s,n) L.sphere(l,r,n) L.cyl(l,r,h,n) L.cone(l,r,h,n) L.plane(l,s,n)
-Props: L.table(l,s,n) L.chair(l,s,n) L.shelf(l,s,shelves,n) L.cauldron(l,s,n)
-Scene: L.room(size,l,n) L.tree(l,s,style,n) L.rock(l,s,n) L.clear()
-Material: L.mat(obj,preset,c) presets: MATTE/METAL/GLASS/PLASTIC/WOOD/GLOW
-Transform: L.move(obj,l) L.rot(obj,r) L.scale(obj,s) L.dup(obj,l)
-
-ALSO AVAILABLE: bpy, math, random
-
-EXAMPLE: run({s:"c=L.cube([0,0,0],2,'MyCube');L.mat(c,'METAL',[0.8,0.2,0.2]);result='Created red metal cube'"})`,
+        `Execute Python code directly in Blender (subject to addon script policy).
+L library available: L.cube, L.sphere, L.cyl, L.cone, L.plane, L.table, L.chair, L.shelf, L.room, L.tree, L.rock, L.clear, L.mat, L.move, L.rot, L.scale, L.dup.
+Also available: bpy, math, random.`,
         {
             s: z.string().describe('Python code to execute. Use L.func() or bpy. Set result="msg" for output.'),
+            async: z.boolean().default(false).describe('Return task_id immediately without waiting'),
         },
-        async (params) => {
-            log.debug('Executing: run', { len: params.s.length });
-            const response = await blenderBridge.send('run_script', { script: params.s });
-            if (response.success) {
+        withPermission('run', async (params) => {
+            log.debug('Executing: run', { len: params.s.length, async: params.async });
+            const bridge = sessionManager.getBridge();
+            if (params.async) {
+                const submitted = await taskManagerService.submit(bridge, 'run_script', { script: params.s });
                 return {
                     content: [{
                         type: 'text',
-                        text: JSON.stringify({ ok: 1, out: (response.data as any)?.output || 'done' }),
+                        text: JSON.stringify(
+                            submitted.success
+                                ? { ok: 1, async: true, task: submitted.data }
+                                : { ok: 0, err: submitted.error },
+                        ),
+                    }],
+                };
+            }
+
+            const response = await bridge.send('run_script', { script: params.s });
+            if (response.success) {
+                const d = response.data as { output?: unknown; out?: unknown } | undefined;
+                return {
+                    content: [{
+                        type: 'text',
+                        text: JSON.stringify({ ok: 1, out: d?.output ?? d?.out ?? 'done' }),
                     }],
                 };
             }
@@ -277,81 +292,43 @@ EXAMPLE: run({s:"c=L.cube([0,0,0],2,'MyCube');L.mat(c,'METAL',[0.8,0.2,0.2]);res
                     text: JSON.stringify({ ok: 0, err: response.error }),
                 }],
             };
-        }
+        }),
     );
 
-    log.info('Tools registered', { count: 17 });
+    // Tool 18: task - Manage asynchronous Blender tasks
+    server.tool(
+        'task',
+        'Inspect, wait for, list, or cancel asynchronous Blender tasks (status/list/cancel/wait).',
+        taskSchema,
+        withPermission('task', async (params) => handleTask(params)),
+    );
+
+    // Tool 19: session - Manage Blender project sessions & checkpoints
+    server.tool(
+        'session',
+        'Manage Blender project sessions and checkpoints (info/save/checkpoint/new/open).',
+        sessionSchema,
+        withPermission('session', async (params) => handleSession(params)),
+    );
+
+    // Tool 20: instance - Manage hybrid multi-instance Blender runtimes
+    server.tool(
+        'instance',
+        'Manage shared and isolated Blender instances in hybrid studio mode (list/register/unregister/select/status).',
+        instanceSchema,
+        withPermission('instance', async (params) => handleInstance(params)),
+    );
+
+    log.info('Tools registered', { count: 20 });
 }
 
-/**
- * Handler for get_blender_status
- */
-async function handleGetBlenderStatus(): Promise<{
-    content: Array<{ type: 'text'; text: string }>;
-}> {
-    const startTime = Date.now();
-
-    // Check if we can connect
-    if (!blenderBridge.isConnected) {
-        try {
-            await blenderBridge.connect();
-        } catch {
-            return {
-                content: [{
-                    type: 'text',
-                    text: JSON.stringify({
-                        connected: false,
-                        error: {
-                            code: 'CONNECTION_FAILED',
-                            message: 'Cannot connect to Blender',
-                            suggestion: 'Start Blender and enable the MCP addon, then click "Start Server"',
-                        },
-                    }),
-                }],
-            };
-        }
-    }
-
-    // Try to get version
-    const response = await blenderBridge.send('get_version');
-    const durationMs = Date.now() - startTime;
-
-    if (response.success) {
-        return {
-            content: [{
-                type: 'text',
-                text: JSON.stringify({
-                    connected: true,
-                    version: response.data,
-                    latency_ms: durationMs,
-                }),
-            }],
-        };
-    }
-
-    return {
-        content: [{
-            type: 'text',
-            text: JSON.stringify({
-                connected: false,
-                error: response.error,
-            }),
-        }],
-    };
-}
-
-/**
- * Handler for get_scene_info
- */
 async function handleGetSceneInfo(params: {
     limit: number;
     offset: number;
     filter_type: string;
     verbosity: string;
-}): Promise<{
-    content: Array<{ type: 'text'; text: string }>;
-}> {
-    const response = await blenderBridge.send('get_scene_info', params);
+}): Promise<ToolResult> {
+    const response = await sessionManager.getBridge().send('get_scene_info', params);
 
     return {
         content: [{
@@ -361,13 +338,10 @@ async function handleGetSceneInfo(params: {
     };
 }
 
-/**
- * Graceful shutdown handler
- */
 export function setupGracefulShutdown(): void {
     const shutdown = () => {
         log.info('Shutting down...');
-        blenderBridge.disconnect();
+        sessionManager.disconnectAll();
         process.exit(0);
     };
 

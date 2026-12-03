@@ -5,7 +5,7 @@
 
 import { z } from 'zod';
 import { log } from '../utils/logger.js';
-import { blenderBridge } from '../bridge/client.js';
+import { sessionManager } from '../sessions/manager.js';
 
 export const exportModelSchema = {
     object_names: z.array(z.string()).optional().describe('Objects (empty=all)'),
@@ -24,9 +24,12 @@ export type ExportModelParams = {
 };
 
 interface ExportResponseData {
-    output_path: string;
-    objects_count: number;
+    output_path?: string;
+    p?: string;
+    objects_count?: number;
+    cnt?: number;
     file_size_kb?: number;
+    kb?: number;
 }
 
 export async function handleExportModel(params: ExportModelParams): Promise<{
@@ -46,7 +49,7 @@ export async function handleExportModel(params: ExportModelParams): Promise<{
         };
     }
 
-    const response = await blenderBridge.send('export_model', {
+    const response = await sessionManager.getBridge().send('export_model', {
         object_names: params.object_names || [],
         format: params.format,
         output_path: params.output_path,
@@ -56,11 +59,16 @@ export async function handleExportModel(params: ExportModelParams): Promise<{
 
     if (response.success && response.data) {
         const d = response.data as ExportResponseData;
-        // Compact: {ok:1,p:"path.glb",f:"GLB",cnt:3,kb:120}
         return {
             content: [{
                 type: 'text',
-                text: JSON.stringify({ ok: 1, p: d.output_path, f: params.format, cnt: d.objects_count, kb: d.file_size_kb }),
+                text: JSON.stringify({
+                    ok: 1,
+                    p: d.output_path ?? d.p ?? params.output_path,
+                    f: params.format,
+                    cnt: d.objects_count ?? d.cnt,
+                    kb: d.file_size_kb ?? d.kb,
+                }),
             }],
         };
     }

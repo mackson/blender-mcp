@@ -5,7 +5,7 @@
 
 import { z } from 'zod';
 import { log } from '../utils/logger.js';
-import { blenderBridge } from '../bridge/client.js';
+import { sessionManager } from '../sessions/manager.js';
 
 export const createPrimitiveSchema = {
     type: z.enum(['CUBE', 'SPHERE', 'CYLINDER', 'CONE', 'PLANE', 'TORUS', 'MONKEY', 'CIRCLE', 'GRID'])
@@ -27,8 +27,12 @@ export type CreatePrimitiveParams = {
 };
 
 interface PrimitiveResponseData {
-    name: string;
+    name?: string;
+    n?: string;
     type?: string;
+    t?: string;
+    location?: number[];
+    l?: number[];
 }
 
 export async function handleCreatePrimitive(params: CreatePrimitiveParams): Promise<{
@@ -36,7 +40,7 @@ export async function handleCreatePrimitive(params: CreatePrimitiveParams): Prom
 }> {
     log.debug('prim', params);
 
-    const response = await blenderBridge.send('create_primitive', {
+    const response = await sessionManager.getBridge().send('create_primitive', {
         primitive_type: params.type,
         name: params.name,
         size: params.size,
@@ -47,11 +51,15 @@ export async function handleCreatePrimitive(params: CreatePrimitiveParams): Prom
 
     if (response.success && response.data) {
         const d = response.data as PrimitiveResponseData;
-        // Compact: {ok:1,n:"Cube",t:"CUBE",l:[0,0,0]}
         return {
             content: [{
                 type: 'text',
-                text: JSON.stringify({ ok: 1, n: d.name, t: params.type, l: params.location }),
+                text: JSON.stringify({
+                    ok: 1,
+                    n: d.name ?? d.n ?? params.name ?? params.type,
+                    t: params.type,
+                    l: d.location ?? d.l ?? params.location,
+                }),
             }],
         };
     }

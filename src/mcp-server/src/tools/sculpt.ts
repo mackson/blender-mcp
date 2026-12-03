@@ -6,7 +6,7 @@
 
 import { z } from 'zod';
 import { log } from '../utils/logger.js';
-import { blenderBridge } from '../bridge/client.js';
+import { sessionManager } from '../sessions/manager.js';
 
 export const sculptSchema = {
     object_name: z.string().describe('Name of object to sculpt'),
@@ -206,11 +206,12 @@ async function getMeshInfo(objectName: string): Promise<{
     faces: number;
     bounds: { min: number[]; max: number[] };
 } | null> {
+    const objectLiteral = JSON.stringify(objectName);
     const script = `
 import bpy
 import json
 
-obj = bpy.data.objects.get("${objectName}")
+obj = bpy.data.objects.get(${objectLiteral})
 if obj and obj.type == 'MESH':
     mesh = obj.data
     verts = len(mesh.vertices)
@@ -229,10 +230,11 @@ else:
     result = json.dumps({"error": "Object not found or not a mesh"})
 `;
 
-    const response = await blenderBridge.send('run_script', { script });
+    const response = await sessionManager.getBridge().send('run_script', { script });
     if (response.success && response.data) {
         try {
-            return JSON.parse((response.data as any).output || '{}');
+            const d = response.data as { output?: string; out?: string };
+            return JSON.parse(d.output ?? d.out ?? '{}');
         } catch {
             return null;
         }
@@ -276,10 +278,10 @@ function generateSculptCode(
         'import random',
         'from mathutils import Vector',
         '',
-        `# Sculpt operations for ${objectName}`,
+        `# Sculpt operations`,
         `# Intensity: ${intensity}`,
         '',
-        `obj = bpy.data.objects.get("${objectName}")`,
+        `obj = bpy.data.objects.get(${JSON.stringify(objectName)})`,
         'if obj and obj.type == "MESH":',
         '    bpy.context.view_layer.objects.active = obj',
         '    obj.select_set(True)',
@@ -357,9 +359,10 @@ export async function handleSculpt(params: SculptParams): Promise<{
     );
 
     // Execute the code
-    const response = await blenderBridge.send('run_script', { script: code });
+    const response = await sessionManager.getBridge().send('run_script', { script: code });
 
     if (response.success) {
+        const d = response.data as { output?: unknown; out?: unknown } | undefined;
         return {
             content: [{
                 type: 'text',
@@ -373,7 +376,7 @@ export async function handleSculpt(params: SculptParams): Promise<{
                         verts: meshInfo.vertices,
                         faces: meshInfo.faces,
                     },
-                    result: (response.data as any)?.output || 'Modified',
+                    result: d?.output ?? d?.out ?? 'Modified',
                     hint: matchedOps.length === 0
                         ? 'No specific operation matched. Applied default subdivide + smooth. Try keywords: smooth, horn, nose, eye, stretch, pinch, bevel'
                         : undefined,

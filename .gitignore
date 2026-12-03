@@ -6,3 +6,7 @@ src/mcp-server/handshake.txt
 src/mcp-server/proxy.js
 src/blender-addon/__pycache__
 src/blender-addon/*.zip
+.session-manager/index.sqlite
+backups/
+.session-manager/
+PROJECT_CONTEXT.md

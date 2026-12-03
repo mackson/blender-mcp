@@ -11,7 +11,9 @@ This project was originally written for Antigravity IDE, but the server uses sta
 ## Features
 
 - **Standard MCP server** - Runs over stdio and can be launched by Antigravity, VSCode/Codex, or any compatible MCP client.
-- **17 Blender tools** - From primitive creation to AI-assisted sculpting.
+- **20 Blender tools** - Modeling, materials, sculpting, async renders/bakes, task management, sessions/checkpoints, and hybrid multi-instance routing.
+- **Authenticated Local-First Security** - Binds `127.0.0.1` by default with Bearer token authentication, request validation, permission tiers (`readonly`/`standard`/`full`), and restricted script policy.
+- **Resilient Transport & Async Execution** - Uses `websockets` (with a hardened RFC 6455 fallback), explicit server lifecycle states, auto-reconnection, and event-driven async tasks so long renders/bakes never time out.
 - **Blueprint system** - Structural model generation for buildings, weapons, vehicles, and robots.
 - **Material and texture tools** - Apply material presets, image textures, and generated textures.
 - **Vision feedback** - Render or preview a scene so the AI can inspect results and revise.
@@ -42,6 +44,9 @@ This project was originally written for Antigravity IDE, but the server uses sta
 | 15 | `sculpt` | AI-assisted mesh modification |
 | 16 | `preview` | Quick render for AI vision feedback |
 | 17 | `run` | Execute custom Python/bpy code |
+| 18 | `task` | Check, wait for, or cancel an asynchronous task |
+| 19 | `session` | Inspect, save, checkpoint, create, or open a Blender project |
+| 20 | `instance` | Register, select, and inspect Blender instances |
 
 ---
 
@@ -91,8 +96,9 @@ Use `npm install` if you are developing and intentionally updating `package-lock
 1. In Blender, press `N` to open sidebar
 2. Find the **MCP** tab
 3. Click **Start Server**
-4. Status should show: `Running on ws://0.0.0.0:9876` or `Running on ws://127.0.0.1:9876`
-5. **Windows Firewall:** If asked, allow Python/Blender to only communicate on **Private** networks (or Public if using WSL).
+4. Status should show `Status: RUNNING` and `Endpoint: ws://127.0.0.1:9876` (local loopback default).
+5. On local loopback, the addon automatically generates an auth token and saves it to `~/.blender-mcp/token-9876` so the MCP server can authenticate automatically. Set `BLENDER_AUTH_TOKEN` explicitly when the MCP server cannot access that file.
+6. **Optional (recommended):** Install `websockets` in Blender's Python (`pip install -r src/blender-addon/requirements.txt`); otherwise the addon uses its built-in RFC 6455 fallback transport.
 
 ---
 
@@ -207,7 +213,7 @@ Replace `C:/FULL/PATH/TO/` with your actual path. Use forward slashes `/` even o
 
 Restart Antigravity IDE to load the MCP server.
 
-> WSL users: The server can auto-detect the Windows host IP (`172.x.x.x`). You only need to hardcode `BLENDER_HOST` if auto-detection fails.
+> WSL users: When Blender runs on Windows and the MCP server runs in WSL, start Blender with `BLENDER_MCP_HOST=0.0.0.0`, `BLENDER_MCP_ALLOW_REMOTE=1`, and `BLENDER_MCP_TOKEN` set to a token of at least 16 characters. Set `BLENDER_AUTH_TOKEN` to the same value in WSL; the Windows token file is not available in the WSL home directory. The server can auto-detect the Windows host IP; set `BLENDER_HOST` only if detection fails. Allow the chosen port through Windows Firewall only on trusted networks.
 
 ---
 
@@ -288,7 +294,7 @@ Create an AWP sniper rifle, low poly style, optimize for mobile, export as GLB
 │         │                                                        │
 │         │ stdio (MCP Protocol)                                  │
 │         ▼                                                        │
-│  TypeScript MCP Server (17 tools)                               │
+│  TypeScript MCP Server (20 tools)                               │
 │         │                                                        │
 │         │ WebSocket (ws://127.0.0.1:9876)                       │
 │         ▼                                                        │
@@ -313,7 +319,7 @@ blender-mcp-v2/
 │   │   │   ├── index.ts         # Entry point
 │   │   │   ├── server.ts        # MCP server + tool registration
 │   │   │   ├── bridge/          # WebSocket client to Blender
-│   │   │   ├── tools/           # All 17 tools
+│   │   │   ├── tools/           # All 20 tools
 │   │   │   └── utils/           # Logger, config
 │   │   ├── dist/                # Compiled JS (after build)
 │   │   └── package.json
@@ -325,6 +331,8 @@ blender-mcp-v2/
 ---
 
 ## Development
+
+The restricted `run` script policy blocks common unsafe syntax, but Python execution through `bpy` is not an OS sandbox. Use `BLENDER_MCP_ALLOW_RUN_SCRIPT=0` in Blender when arbitrary scripts are not needed.
 
 ### Build
 
@@ -345,6 +353,8 @@ npm run dev
 cd src/mcp-server
 node verify_connection.js
 ```
+
+Run the automated suites with `npm test` and `python -m unittest discover -s tests/python -v`. The cross-language test uses `BLENDER_PYTHON_BIN` when set, otherwise looks for Python on `PATH` and skips if no interpreter is available.
 
 If you are running inside a restricted sandbox, local network calls may fail with `EPERM`. Test from a normal terminal or from the MCP client process in that case.
 
@@ -397,7 +407,7 @@ Run the MCP client or verification command outside the sandbox, or grant local n
 ### "Connection Refused" (WSL Users)
 
 1. Ensure Windows Firewall allows `blender.exe` or `python.exe` to receive connections.
-2. The addon must say `ws://0.0.0.0:9876`. If it says `127.0.0.1`, reinstall the latest addon.
+2. Configure the Windows addon to bind `0.0.0.0`, enable remote connections, and set a token of at least 16 characters. Set the same token as `BLENDER_AUTH_TOKEN` in WSL.
 3. You can verify connectivity using the provided script:
    ```bash
    cd src/mcp-server

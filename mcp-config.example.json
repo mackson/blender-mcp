@@ -6,6 +6,7 @@
       "env": {
         "BLENDER_HOST": "127.0.0.1",
         "BLENDER_PORT": "9876",
+        "BLENDER_PERMISSION_PROFILE": "full",
         "LOG_LEVEL": "info"
       }
     }
